@@ -40,6 +40,7 @@ export default function MenuPage() {
   const [isCheckoutOpen, setIsCheckoutOpen] = useState(false);
   const [modalStep, setModalStep] = useState<'CART' | 'CHECKOUT'>('CART');
   const [orderSubmitting, setOrderSubmitting] = useState(false);
+  const [orderError, setOrderError] = useState<string | null>(null);
   const [orderSuccess, setOrderSuccess] = useState<{ orderNumber: string; paymentMode?: string; whatsAppUrl?: string | null } | null>(null);
   const [upiConfig, setUpiConfig] = useState<UpiConfigDto | null>(null);
   const [copiedUpi, setCopiedUpi] = useState(false);
@@ -76,6 +77,9 @@ export default function MenuPage() {
       const searchParams = new URLSearchParams(window.location.search);
       if (searchParams.get('cart') === 'open') {
         handleOpenCart();
+        searchParams.delete('cart');
+        const nextQs = searchParams.toString();
+        window.history.replaceState(null, '', `${window.location.pathname}${nextQs ? `?${nextQs}` : ''}${window.location.hash}`);
       }
       window.addEventListener('open-cart', handleOpenCart);
     }
@@ -141,13 +145,22 @@ export default function MenuPage() {
     }
   };
 
-  const [checkoutForm, setCheckoutForm] = useState({
+  const [checkoutForm, setCheckoutForm] = useState<{
+    name: string;
+    phone: string;
+    email: string;
+    address: string;
+    orderType: 'DIRECT_DELIVERY' | 'TAKEAWAY' | 'DINE_IN';
+    paymentMode: 'CASH' | 'UPI';
+    transactionRef: string;
+    instructions: string;
+  }>({
     name: '',
     phone: '',
     email: '',
     address: '',
-    orderType: 'DIRECT_DELIVERY' as const,
-    paymentMode: 'CASH' as 'CASH' | 'UPI',
+    orderType: 'DIRECT_DELIVERY',
+    paymentMode: 'CASH',
     transactionRef: '',
     instructions: ''
   });
@@ -175,25 +188,41 @@ export default function MenuPage() {
     loadData();
   }, []);
 
-  // Auto-select category from URL hash or ?category= query param (e.g. #moms-daawat, #thali)
+  // Auto-select and scroll to category from URL hash or ?category= query param (e.g. #moms-daawat, #thali)
   useEffect(() => {
-    if (typeof window !== 'undefined' && categories.length > 0) {
+    if (typeof window === 'undefined' || categories.length === 0) return;
+
+    const syncCategoryFromUrl = () => {
       const hash = window.location.hash.replace('#', '').toLowerCase();
       const searchParams = new URLSearchParams(window.location.search);
       const query = (searchParams.get('category') || hash).toLowerCase();
-      if (query) {
-        const matched = categories.find(
-          (c) =>
-            c.slug.toLowerCase() === query ||
-            c.name.toLowerCase().includes(query) ||
-            (query === 'moms-daawat' && c.name.toLowerCase().includes('mom')) ||
-            (query === 'thali' && c.name.toLowerCase().includes('thali'))
-        );
-        if (matched) {
-          setSelectedCategory(matched.name);
-        }
+      if (!query) return;
+
+      const normalizedQuery = query.replace(/-/g, ' ');
+      const matched = categories.find(
+        (c) =>
+          c.slug.toLowerCase() === query ||
+          c.name.toLowerCase().includes(query) ||
+          c.name.toLowerCase().includes(normalizedQuery) ||
+          (query === 'moms-daawat' && c.name.toLowerCase().includes('mom')) ||
+          (query === 'thali' && c.name.toLowerCase().includes('thali'))
+      );
+
+      if (matched) {
+        setSelectedCategory(matched.name);
+        setTimeout(() => {
+          const secId = 'cat-sec-' + matched.name.toLowerCase().replace(/[^a-z0-9]/g, '-');
+          const el = document.getElementById(secId);
+          if (el) {
+            el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+          }
+        }, 120);
       }
-    }
+    };
+
+    syncCategoryFromUrl();
+    window.addEventListener('hashchange', syncCategoryFromUrl);
+    return () => window.removeEventListener('hashchange', syncCategoryFromUrl);
   }, [categories]);
 
   const handleAddToCart = (id: string, qty: number, variant?: any) => {
@@ -375,7 +404,7 @@ export default function MenuPage() {
     });
 
     return Array.from(catMap.values()).filter((group) => group.items.length > 0);
-  }, [categories, items, selectedCategory, searchQuery, filterVegOnly, filterBestseller, filterSpicy, filterUnder150, filterSortPrice]);
+  }, [categories, items, searchQuery, filterVegOnly, filterBestseller, filterSpicy, filterUnder150, filterSortPrice]);
 
   // Category Scrollspy to auto-highlight category pill on scroll
   useEffect(() => {
@@ -412,6 +441,12 @@ export default function MenuPage() {
     e.preventDefault();
     if (totalCartCount === 0) return;
 
+    setOrderError(null);
+    if (checkoutForm.orderType === 'DIRECT_DELIVERY' && !checkoutForm.address.trim()) {
+      setOrderError('Please enter your delivery address in Rohini / Delhi NCR.');
+      return;
+    }
+
     setOrderSubmitting(true);
     try {
       const orderPayloadItems = Object.values(cart).map((it) => ({
@@ -423,14 +458,16 @@ export default function MenuPage() {
       }));
 
       const res = await submitOrder({
-        customerName: checkoutForm.name,
-        customerPhone: checkoutForm.phone,
+        customerName: checkoutForm.name.trim(),
+        customerPhone: checkoutForm.phone.trim(),
         customerEmail: checkoutForm.email.trim() || undefined,
         orderType: checkoutForm.orderType,
-        deliveryAddress: checkoutForm.address,
-        specialInstructions: checkoutForm.instructions ? `${checkoutForm.instructions} (Customer: ${checkoutForm.name}, Phone: ${checkoutForm.phone})` : `Customer: ${checkoutForm.name}, Phone: ${checkoutForm.phone}`,
+        deliveryAddress: checkoutForm.address.trim() || undefined,
+        specialInstructions: checkoutForm.instructions.trim()
+          ? `${checkoutForm.instructions.trim()} (Customer: ${checkoutForm.name.trim()}, Phone: ${checkoutForm.phone.trim()})`
+          : `Customer: ${checkoutForm.name.trim()}, Phone: ${checkoutForm.phone.trim()}`,
         paymentMode: checkoutForm.paymentMode,
-        transactionRef: checkoutForm.paymentMode === 'UPI' ? checkoutForm.transactionRef : undefined,
+        transactionRef: checkoutForm.paymentMode === 'UPI' && checkoutForm.transactionRef.trim() ? checkoutForm.transactionRef.trim() : undefined,
         items: orderPayloadItems
       });
 
@@ -440,7 +477,7 @@ export default function MenuPage() {
         localStorage.removeItem('cw_cart');
       } catch {}
     } catch (err: any) {
-      alert(`Order placement failed: ${err.message}`);
+      setOrderError(err.message || 'Order placement failed. Please try again or order on WhatsApp.');
     } finally {
       setOrderSubmitting(false);
     }
@@ -1041,15 +1078,15 @@ export default function MenuPage() {
           ))}
       </div>
 
-      {/* Floating Category Menu Button for Mobile & Desktop */}
+      {/* Floating Category Menu Button for Mobile & Desktop (Bottom-left to avoid WhatsApp/Delivery floats) */}
       {showScrollNavButton && !isCheckoutOpen && !isCategorySheetOpen && (
         <button
           type="button"
           onClick={() => setIsCategorySheetOpen(true)}
           style={{
             position: 'fixed',
-            bottom: totalCartCount > 0 ? '78px' : '22px',
-            right: '18px',
+            bottom: totalCartCount > 0 ? '84px' : '24px',
+            left: '18px',
             zIndex: 998,
             backgroundColor: '#0F172A',
             color: '#FFFFFF',
@@ -1744,12 +1781,58 @@ export default function MenuPage() {
                   </div>
 
                   <div>
-                    <label style={{ display: 'block', fontSize: '12px', fontWeight: 700, marginBottom: '4px' }}>Delivery Address (Rohini)</label>
+                    <label style={{ display: 'block', fontSize: '12px', fontWeight: 700, marginBottom: '6px', color: '#0F172A' }}>
+                      Order Type *
+                    </label>
+                    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: '8px' }}>
+                      {[
+                        { value: 'DIRECT_DELIVERY' as const, label: '🛵 Delivery', sub: 'Doorstep' },
+                        { value: 'TAKEAWAY' as const, label: '🥡 Takeaway', sub: 'Self Pickup' },
+                        { value: 'DINE_IN' as const, label: '🍽️ Dine-In', sub: 'At Store' }
+                      ].map((opt) => {
+                        const active = checkoutForm.orderType === opt.value;
+                        return (
+                          <button
+                            key={opt.value}
+                            type="button"
+                            onClick={() => setCheckoutForm({ ...checkoutForm, orderType: opt.value })}
+                            style={{
+                              padding: '9px 6px',
+                              borderRadius: 'var(--cw-radius-md)',
+                              border: active ? '2px solid var(--cw-color-primary)' : '1px solid #CBD5E1',
+                              backgroundColor: active ? '#FAF5EE' : '#FFFFFF',
+                              cursor: 'pointer',
+                              textAlign: 'center'
+                            }}
+                          >
+                            <div style={{ fontSize: '12px', fontWeight: 800, color: '#0F172A' }}>{opt.label}</div>
+                            <div style={{ fontSize: '10px', color: '#64748B', marginTop: '1px' }}>{opt.sub}</div>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+
+                  <div>
+                    <label style={{ display: 'block', fontSize: '12px', fontWeight: 700, marginBottom: '4px' }}>
+                      {checkoutForm.orderType === 'DIRECT_DELIVERY'
+                        ? 'Delivery Address (Rohini / Delhi NCR) *'
+                        : checkoutForm.orderType === 'TAKEAWAY'
+                          ? 'Pickup Note / Area (Optional)'
+                          : 'Table Number / Seating Note (Optional)'}
+                    </label>
                     <input
                       type="text"
+                      required={checkoutForm.orderType === 'DIRECT_DELIVERY'}
                       value={checkoutForm.address}
                       onChange={(e) => setCheckoutForm({ ...checkoutForm, address: e.target.value })}
-                      placeholder="House/Plot no., Sector 3 / DC Chowk"
+                      placeholder={
+                        checkoutForm.orderType === 'DIRECT_DELIVERY'
+                          ? 'House/Plot no., Sector 3 / DC Chowk'
+                          : checkoutForm.orderType === 'TAKEAWAY'
+                            ? 'e.g. Will pick up in 15 mins'
+                            : 'e.g. Table 2 or Ground Floor'
+                      }
                       style={{ width: '100%', padding: '9px 12px', borderRadius: 'var(--cw-radius-md)', border: '1px solid #CBD5E1', fontSize: '13px' }}
                     />
                   </div>
@@ -1868,6 +1951,19 @@ export default function MenuPage() {
                         </button>
                       </div>
 
+                      <div style={{ marginTop: '10px', textAlign: 'left' }}>
+                        <label style={{ display: 'block', fontSize: '11.5px', fontWeight: 700, color: '#0F172A', marginBottom: '4px' }}>
+                          UPI Transaction Ref / UTR (Optional — helps faster confirmation)
+                        </label>
+                        <input
+                          type="text"
+                          value={checkoutForm.transactionRef}
+                          onChange={(e) => setCheckoutForm({ ...checkoutForm, transactionRef: e.target.value })}
+                          placeholder="e.g. 12-digit UTR / Paytm Ref No."
+                          style={{ width: '100%', padding: '8px 10px', borderRadius: '6px', border: '1px solid #CBD5E1', backgroundColor: '#FFFFFF', fontSize: '12.5px' }}
+                        />
+                      </div>
+
                       <div style={{ marginTop: '10px', padding: '10px 14px', backgroundColor: '#FEF3C7', borderRadius: '8px', border: '1px solid #FCD34D', textAlign: 'left' }}>
                         <p style={{ fontSize: '12px', color: '#92400E', margin: 0, lineHeight: 1.5, fontWeight: 600 }}>
                           📱 <strong>Instant Payment:</strong> Scan the QR code using Paytm, Google Pay, PhonePe or BHIM UPI and place your order. Our kitchen team will confirm receipt upon order dispatch.
@@ -1876,6 +1972,12 @@ export default function MenuPage() {
                     </div>
                   )}
                 </div>
+
+                {orderError && (
+                  <div style={{ marginTop: '14px', padding: '10px 12px', backgroundColor: '#FEE2E2', border: '1px solid #FCA5A5', color: '#991B1B', borderRadius: 'var(--cw-radius-md)', fontSize: '12.5px', fontWeight: 600 }}>
+                    ⚠️ {orderError}
+                  </div>
+                )}
 
                 <button
                   type="submit"

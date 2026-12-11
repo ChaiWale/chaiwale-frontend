@@ -153,7 +153,7 @@ function CheckBillContent() {
         setCustomerName(khataData.name || 'Valued Customer');
         setIsLoggedIn(true);
       } else {
-        setError('No bills found matching this phone number. Please verify your phone number and PIN.');
+        setError(invJson?.message || 'No bills found matching this phone number. Please verify your phone number and PIN.');
       }
     } catch {
       setError('Could not connect to Chaiwale server. Please check your internet connection.');

@@ -125,9 +125,10 @@ export const Footer: React.FC = () => {
             <ul style={{ listStyle: 'none', padding: 0, margin: 0, display: 'flex', flexDirection: 'column', gap: '12px' }}>
               <li><Link href="/menu" style={{ color: '#B5ADA8', fontSize: '14px', textDecoration: 'none', fontWeight: 500 }}>Full Cafe &amp; Shakes Menu</Link></li>
               <li><Link href="/menu#moms-daawat" style={{ color: '#F87171', fontSize: '14px', textDecoration: 'none', fontWeight: 600 }}>Mom&apos;s Daawat Specialities</Link></li>
-              <li><Link href="/catering#bhandara" style={{ color: '#FBBF24', fontSize: '14px', textDecoration: 'none', fontWeight: 600 }}>Bhandara &amp; Mass Feasts (50 - 2000+ Pax)</Link></li>
+              <li><Link href="/catering/bhandara" style={{ color: '#FBBF24', fontSize: '14px', textDecoration: 'none', fontWeight: 600 }}>Bhandara &amp; Mass Feasts (50 - 2000+ Pax)</Link></li>
               <li><Link href="/meal-plans" style={{ color: '#B5ADA8', fontSize: '14px', textDecoration: 'none', fontWeight: 500 }}>Monthly Meal Plans &amp; PG Tiffin</Link></li>
-              <li><Link href="/catering" style={{ color: '#B5ADA8', fontSize: '14px', textDecoration: 'none', fontWeight: 500 }}>Corporate Office Catering</Link></li>
+              <li><Link href="/catering/corporate" style={{ color: '#B5ADA8', fontSize: '14px', textDecoration: 'none', fontWeight: 500 }}>Corporate Office Catering</Link></li>
+              <li><Link href="/catering/party-events" style={{ color: '#B5ADA8', fontSize: '14px', textDecoration: 'none', fontWeight: 500 }}>Party &amp; Event Catering</Link></li>
               <li><Link href="/quote" style={{ color: '#B5ADA8', fontSize: '14px', textDecoration: 'none', fontWeight: 500 }}>Request a Catering Quote</Link></li>
             </ul>
           </div>
@@ -157,7 +158,7 @@ export const Footer: React.FC = () => {
               </div>
               <div>
                 <p style={{ color: '#7C6D67', fontSize: '11px', fontWeight: 600, textTransform: 'uppercase', letterSpacing: '0.06em', marginBottom: '3px' }}>Hours</p>
-                <p style={{ color: '#B5ADA8', fontSize: '13px' }}>Open Every Day — 8:00 AM to 6:00 PM</p>
+                <p style={{ color: '#B5ADA8', fontSize: '13px' }}>Open Every Day — 9:00 AM to 12:00 AM</p>
               </div>
             </div>
           </div>

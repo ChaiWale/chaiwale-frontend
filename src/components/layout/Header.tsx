@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { ASSETS } from '../../utils/supabaseAssets';
@@ -10,6 +10,32 @@ export const Header: React.FC = () => {
   const [eventsOpen, setEventsOpen] = useState(false);
   const [cartCount, setCartCount] = useState(0);
   const pathname = usePathname();
+  const eventsDropdownRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    const handleClickOutside = (e: MouseEvent) => {
+      if (eventsDropdownRef.current && !eventsDropdownRef.current.contains(e.target as Node)) {
+        setEventsOpen(false);
+      }
+    };
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setEventsOpen(false);
+        setMobileOpen(false);
+      }
+    };
+    document.addEventListener('mousedown', handleClickOutside);
+    window.addEventListener('keydown', handleKeyDown);
+    return () => {
+      document.removeEventListener('mousedown', handleClickOutside);
+      window.removeEventListener('keydown', handleKeyDown);
+    };
+  }, []);
+
+  useEffect(() => {
+    setEventsOpen(false);
+    setMobileOpen(false);
+  }, [pathname]);
 
   const updateCartCount = () => {
     try {
@@ -104,16 +130,21 @@ export const Header: React.FC = () => {
 
             {/* Book Events Dropdown */}
             <div
+              ref={eventsDropdownRef}
               style={{ position: 'relative' }}
               onMouseEnter={() => setEventsOpen(true)}
               onMouseLeave={() => setEventsOpen(false)}
             >
               <button
+                type="button"
+                aria-expanded={eventsOpen}
+                aria-haspopup="true"
+                onClick={() => setEventsOpen((prev) => !prev)}
                 className="cw-nav-item"
                 style={{
                   ...linkStyle('/catering'),
-                  backgroundColor: (pathname.startsWith('/catering') || pathname.startsWith('/quote')) ? '#F3ECE5' : 'transparent',
-                  color: (pathname.startsWith('/catering') || pathname.startsWith('/quote')) ? '#6F432A' : '#2D221D',
+                  backgroundColor: (pathname.startsWith('/catering') || pathname.startsWith('/quote') || pathname.startsWith('/meal-plans')) ? '#F3ECE5' : 'transparent',
+                  color: (pathname.startsWith('/catering') || pathname.startsWith('/quote') || pathname.startsWith('/meal-plans')) ? '#6F432A' : '#2D221D',
                   border: 'none',
                   cursor: 'pointer',
                   display: 'inline-flex',
@@ -131,40 +162,45 @@ export const Header: React.FC = () => {
                   position: 'absolute',
                   top: '100%',
                   left: 0,
-                  backgroundColor: '#FFFFFF',
-                  border: '1px solid #EAE0D2',
-                  borderRadius: '12px',
-                  padding: '8px',
-                  minWidth: '220px',
-                  boxShadow: '0 8px 24px rgba(33,21,16,0.12)',
+                  paddingTop: '4px',
                   zIndex: 100
                 }}>
-                  {[
-                    { href: '/meal-plans', label: 'Monthly Meal Plans & PG', sub: 'Homestyle daily meals & ₹79 trial' },
-                    { href: '/catering#bhandara', label: 'Bhandara Catering', sub: 'Religious & community feasts' },
-                    { href: '/catering', label: 'Corporate / Office', sub: 'Team meals & office catering' },
-                    { href: '/catering#event', label: 'Party & Events', sub: 'Birthdays, functions & more' },
-                    { href: '/quote', label: 'Get a Custom Quote', sub: 'Tell us your requirement' }
-                  ].map((item) => (
-                    <Link
-                      key={item.href}
-                      href={item.href}
-                      onClick={() => setEventsOpen(false)}
-                      style={{
-                        display: 'block',
-                        padding: '10px 14px',
-                        borderRadius: '8px',
-                        textDecoration: 'none',
-                        color: '#211510',
-                        transition: 'background 0.12s'
-                      }}
-                      onMouseEnter={(e) => (e.currentTarget.style.backgroundColor = '#FAF5EE')}
-                      onMouseLeave={(e) => (e.currentTarget.style.backgroundColor = 'transparent')}
-                    >
-                      <div style={{ fontSize: '13px', fontWeight: 700 }}>{item.label}</div>
-                      <div style={{ fontSize: '11px', color: '#98877D', marginTop: '2px' }}>{item.sub}</div>
-                    </Link>
-                  ))}
+                  <div style={{
+                    backgroundColor: '#FFFFFF',
+                    border: '1px solid #EAE0D2',
+                    borderRadius: '12px',
+                    padding: '8px',
+                    minWidth: '240px',
+                    boxShadow: '0 8px 24px rgba(33,21,16,0.12)'
+                  }}>
+                    {[
+                      { href: '/meal-plans', label: 'Monthly Meal Plans & PG', sub: 'Homestyle daily meals & ₹79 trial' },
+                      { href: '/catering/bhandara', label: 'Bhandara Catering', sub: 'Religious & community feasts' },
+                      { href: '/catering/corporate', label: 'Corporate / Office', sub: 'Team meals & office catering' },
+                      { href: '/catering/party-events', label: 'Party & Events', sub: 'Birthdays, functions & more' },
+                      { href: '/catering/custom', label: 'Custom Food Orders', sub: 'Bihari, Champaran & bulk orders' },
+                      { href: '/quote', label: 'Get a Custom Quote', sub: 'Tell us your requirement' }
+                    ].map((item) => (
+                      <Link
+                        key={item.href}
+                        href={item.href}
+                        onClick={() => setEventsOpen(false)}
+                        style={{
+                          display: 'block',
+                          padding: '10px 14px',
+                          borderRadius: '8px',
+                          textDecoration: 'none',
+                          color: '#211510',
+                          transition: 'background 0.12s'
+                        }}
+                        onMouseEnter={(e) => (e.currentTarget.style.backgroundColor = '#FAF5EE')}
+                        onMouseLeave={(e) => (e.currentTarget.style.backgroundColor = 'transparent')}
+                      >
+                        <div style={{ fontSize: '13px', fontWeight: 700 }}>{item.label}</div>
+                        <div style={{ fontSize: '11px', color: '#98877D', marginTop: '2px' }}>{item.sub}</div>
+                      </Link>
+                    ))}
+                  </div>
                 </div>
               )}
             </div>
@@ -300,8 +336,10 @@ export const Header: React.FC = () => {
               { href: '/', label: 'Home' },
               { href: '/menu', label: 'Menu' },
               { href: '/meal-plans', label: '🍱 Monthly Meal Plans & PG' },
-              { href: '/catering#bhandara', label: 'Bhandara Catering' },
-              { href: '/catering', label: 'Corporate & Office Catering' },
+              { href: '/catering/bhandara', label: '🪔 Bhandara Catering' },
+              { href: '/catering/corporate', label: '🏢 Corporate & Office Catering' },
+              { href: '/catering/party-events', label: '🎉 Party & Events' },
+              { href: '/catering/custom', label: '🍲 Custom Food Orders' },
               { href: '/quote', label: 'Request a Quote' },
               { href: '/check-bill', label: 'Check Your Bill' },
               { href: '/reach-us', label: 'Reach Us' }

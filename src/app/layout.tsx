@@ -164,8 +164,8 @@ const structuredData = {
       },
       geo: {
         '@type': 'GeoCoordinates',
-        latitude: 28.7041,
-        longitude: 77.1025
+        latitude: 28.6989677,
+        longitude: 77.1141765
       },
       areaServed: [
         { '@type': 'AdministrativeArea', name: 'Rohini Sector 2, Delhi' },
@@ -232,7 +232,7 @@ const structuredData = {
           '@type': 'OpeningHoursSpecification',
           dayOfWeek: ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'],
           opens: '09:00',
-          closes: '23:30'
+          closes: '00:00'
         }
       ]
     },
@@ -279,8 +279,8 @@ export default function RootLayout({
         {/* Local Geo Meta Tags for Google & Local Search Engines */}
         <meta name="geo.region" content="IN-DL" />
         <meta name="geo.placename" content="Rohini Sector 2, Rohini Sector 3, Delhi" />
-        <meta name="geo.position" content="28.7041;77.1025" />
-        <meta name="ICBM" content="28.7041, 77.1025" />
+        <meta name="geo.position" content="28.6989677;77.1141765" />
+        <meta name="ICBM" content="28.6989677, 77.1141765" />
         <link rel="manifest" href="/manifest.webmanifest" />
 
         <script

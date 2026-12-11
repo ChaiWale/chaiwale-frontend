@@ -263,14 +263,10 @@ export default function MealPlansPage() {
         throw new Error(json.message || 'Failed to submit inquiry. Please try again.');
       }
     } catch (err: any) {
-      console.warn('Submission network fallback:', err.message);
-      // Even if network drops, give user success with local reference & direct WhatsApp fallback
-      const fallbackRef = `MPL-${Date.now().toString().slice(-6)}`;
-      setSubmittedLead({
-        leadNumber: fallbackRef,
-        customerName: form.name,
-        planName: chosenPlan.name
-      });
+      setSubmitError(
+        err?.message ||
+          'We could not reach our server right now. Please try again or tap the WhatsApp button below to reserve instantly.'
+      );
     } finally {
       setSubmitting(false);
     }
@@ -326,9 +322,9 @@ export default function MealPlansPage() {
               <span style={{ fontSize: '12px', fontWeight: 800, textTransform: 'uppercase', color: '#C85A17', letterSpacing: '0.06em' }}>
                 Transparent Pricing &bull; No Hidden Charges
               </span>
-              <h2 style={{ fontFamily: 'var(--cw-font-heading, "Outfit", sans-serif)', fontSize: '28px', fontWeight: 850, margin: '6px 0 8px 0', color: '#211510' }}>
-                Select Your Monthly Subscription Tier
-              </h2>
+              <h1 style={{ fontFamily: 'var(--cw-font-heading, "Outfit", sans-serif)', fontSize: '28px', fontWeight: 850, margin: '6px 0 8px 0', color: '#211510' }}>
+                Monthly Meal Plans &amp; PG Tiffin in Rohini
+              </h1>
               <p style={{ color: '#6A5B53', fontSize: '14.5px', lineHeight: 1.6, margin: 0 }}>
                 Wholesome meals prepared fresh, delivered hot on schedule, with zero cooking hassle. Choose the package that suits your schedule:
               </p>
@@ -704,8 +700,16 @@ export default function MealPlansPage() {
               </div>
 
               {submitError && (
-                <div style={{ gridColumn: '1 / -1', color: '#DC2626', fontSize: '13.5px', fontWeight: 600 }}>
-                  {submitError}
+                <div style={{ gridColumn: '1 / -1', backgroundColor: '#FEF2F2', border: '1px solid #FCA5A5', borderRadius: '10px', padding: '12px 14px', color: '#991B1B', fontSize: '13.5px', fontWeight: 600 }}>
+                  <div>⚠️ {submitError}</div>
+                  <a
+                    href={`https://wa.me/${data.header.whatsapp}?text=${encodeURIComponent(`Hi Chaiwale, I want to book ${form.plan} meal plan (${form.shift}). Name: ${form.name}, Phone: ${form.phone}, Address: ${form.address}`)}`}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    style={{ display: 'inline-block', marginTop: '8px', color: '#15803D', fontWeight: 800, textDecoration: 'underline' }}
+                  >
+                    💬 Reserve directly on WhatsApp (+91 {data.header.phone}) →
+                  </a>
                 </div>
               )}
 

@@ -46,7 +46,7 @@ export default function TermsPage() {
               3. Monthly Meal Plans & PG Tiffin
             </h2>
             <p>
-              Monthly meal plans (Basic ₹3,499, Standard ₹5,499, Premium ₹6,999) provide daily fresh on-time delivery. 3-Day Trial Meals (₹79) are available once per customer. Plan pause or date adjustments should be communicated 12 hours in advance.
+              Monthly meal plans (Basic ₹3,499, Standard ₹5,500, Premium ₹6,999) provide daily fresh on-time delivery. 3-Day Trial Meals (₹79) are available once per customer. Plan pause or date adjustments should be communicated 12 hours in advance.
             </p>
           </section>
 

@@ -3,7 +3,10 @@ import type { Metadata } from 'next';
 
 export const metadata: Metadata = {
   title: 'Reach Us | Chaiwale - Vardhman Grand Plaza, Rohini Delhi',
-  description: 'Visit Chaiwale at Vardhman Grand Plaza, Rohini Sector-3, New Delhi. Call, WhatsApp or order online. Open 8 AM - 6 PM daily.'
+  description: 'Visit Chaiwale at Vardhman Grand Plaza, Rohini Sector-3, New Delhi. Call, WhatsApp or order online. Open 9:00 AM - 12:00 AM daily.',
+  alternates: {
+    canonical: '/reach-us'
+  }
 };
 
 export default function ReachUsPage() {
@@ -82,7 +85,7 @@ export default function ReachUsPage() {
               <a href="tel:+919310110414" style={{ display: 'block', fontSize: '18px', fontWeight: 800, color: '#6F432A', textDecoration: 'none' }}>
                 +91 93101 10414
               </a>
-              <p style={{ fontSize: '12px', color: '#98877D', marginTop: '8px' }}>Open Every Day: 08:00 AM – 06:00 PM</p>
+              <p style={{ fontSize: '12px', color: '#98877D', marginTop: '8px' }}>Open Every Day: 09:00 AM – 12:00 AM</p>
             </div>
 
             {/* WhatsApp Order */}
@@ -133,9 +136,9 @@ export default function ReachUsPage() {
           <h2 style={{ fontSize: '16px', fontWeight: 700, color: '#211510', marginBottom: '16px' }}>Operating Hours</h2>
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', gap: '12px' }}>
             {[
-              { day: 'Monday – Friday', hours: '08:00 AM – 06:00 PM' },
-              { day: 'Saturday', hours: '08:00 AM – 06:00 PM' },
-              { day: 'Sunday', hours: '08:00 AM – 06:00 PM' },
+              { day: 'Monday – Friday', hours: '09:00 AM – 12:00 AM' },
+              { day: 'Saturday', hours: '09:00 AM – 12:00 AM' },
+              { day: 'Sunday', hours: '09:00 AM – 12:00 AM' },
               { day: 'Holidays', hours: 'Open as usual' }
             ].map((row) => (
               <div key={row.day} style={{ backgroundColor: '#FAF5EE', borderRadius: '10px', padding: '12px 16px' }}>
