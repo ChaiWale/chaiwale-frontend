@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState, useEffect, useMemo, useRef } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import Link from 'next/link';
 import ChaiLoader from '@/components/ui/ChaiLoader';
 import { FoodCard } from '../../components/ui/FoodCard';
@@ -27,10 +27,8 @@ export default function MenuPage() {
   const [searchQuery, setSearchQuery] = useState<string>('');
 
   // Zomato-Style Quick Filter State
-  const [filterVegOnly, setFilterVegOnly] = useState<boolean>(false);
+  const [dietFilter, setDietFilter] = useState<'ALL' | 'VEG' | 'NON_VEG'>('ALL');
   const [filterBestseller, setFilterBestseller] = useState<boolean>(false);
-  const [filterSpicy, setFilterSpicy] = useState<boolean>(false);
-  const [filterUnder150, setFilterUnder150] = useState<boolean>(false);
   const [filterSortPrice, setFilterSortPrice] = useState<'NONE' | 'ASC' | 'DESC'>('NONE');
   const [isCategorySheetOpen, setIsCategorySheetOpen] = useState<boolean>(false);
   const [showScrollNavButton, setShowScrollNavButton] = useState<boolean>(false);
@@ -91,58 +89,46 @@ export default function MenuPage() {
     };
   }, []);
 
-  // Category horizontal scroll controls
-  const categoryScrollRef = useRef<HTMLDivElement>(null);
-  const [canScrollLeft, setCanScrollLeft] = useState(false);
-  const [canScrollRight, setCanScrollRight] = useState(false);
-
-  const checkCategoryScroll = () => {
-    const el = categoryScrollRef.current;
-    if (!el) return;
-    setCanScrollLeft(el.scrollLeft > 6);
-    setCanScrollRight(el.scrollLeft + el.clientWidth < el.scrollWidth - 6);
-  };
-
-  useEffect(() => {
-    checkCategoryScroll();
-    window.addEventListener('resize', checkCategoryScroll);
-    return () => window.removeEventListener('resize', checkCategoryScroll);
-  }, [categories]);
-
-  // Window scroll listener for floating Browse Menu button
+  // Window scroll listener for floating Browse Menu button + Escape to close popover
   useEffect(() => {
     const handleScroll = () => {
-      setShowScrollNavButton(window.scrollY > 280);
+      setShowScrollNavButton(window.scrollY > 240);
+    };
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setIsCategorySheetOpen(false);
+      }
     };
     window.addEventListener('scroll', handleScroll, { passive: true });
-    return () => window.removeEventListener('scroll', handleScroll);
+    window.addEventListener('keydown', handleKeyDown);
+    return () => {
+      window.removeEventListener('scroll', handleScroll);
+      window.removeEventListener('keydown', handleKeyDown);
+    };
   }, []);
 
-  const scrollCategories = (direction: 'left' | 'right') => {
-    const el = categoryScrollRef.current;
-    if (!el) return;
-    const distance = 260;
-    el.scrollBy({
-      left: direction === 'left' ? -distance : distance,
-      behavior: 'smooth'
-    });
-    setTimeout(checkCategoryScroll, 320);
+  const handleSelectCategory = (catName: string) => {
+    setSelectedCategory(catName);
+    setIsCategorySheetOpen(false);
+    if (catName === 'All') {
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    } else {
+      setTimeout(() => {
+        const secId = 'cat-sec-' + catName.toLowerCase().replace(/[^a-z0-9]/g, '-');
+        const el = document.getElementById(secId);
+        if (el) {
+          el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        }
+      }, 60);
+    }
   };
 
-  const handleSelectCategory = (catName: string, e?: React.MouseEvent<HTMLButtonElement>) => {
-    setSelectedCategory(catName);
-    if (e?.currentTarget) {
-      e.currentTarget.scrollIntoView({ behavior: 'smooth', inline: 'center', block: 'nearest' });
-    }
-    if (catName === 'All') {
-      window.scrollTo({ top: 320, behavior: 'smooth' });
-    } else {
-      const secId = 'cat-sec-' + (catName.toLowerCase().replace(/[^a-z0-9]/g, '-'));
-      const el = document.getElementById(secId);
-      if (el) {
-        el.scrollIntoView({ behavior: 'smooth', block: 'start' });
-      }
-    }
+  const resetAllFilters = () => {
+    setDietFilter('ALL');
+    setFilterBestseller(false);
+    setFilterSortPrice('NONE');
+    setSearchQuery('');
+    setSelectedCategory('All');
   };
 
   const [checkoutForm, setCheckoutForm] = useState<{
@@ -343,20 +329,24 @@ export default function MenuPage() {
     }
 
     // Zomato Quick Filters
-    if (filterVegOnly) {
-      filtered = filtered.filter(it => it.is_veg && !it.is_egg);
+    if (dietFilter === 'VEG') {
+      filtered = filtered.filter((it) => it.is_veg && !it.is_egg);
+    } else if (dietFilter === 'NON_VEG') {
+      filtered = filtered.filter((it) => !it.is_veg || Boolean(it.is_egg));
     }
 
     if (filterBestseller) {
-      filtered = filtered.filter(it => it.tags && it.tags.some(t => t.toLowerCase().includes('bestseller') || t.toLowerCase().includes('must try') || t.toLowerCase().includes('special') || t.toLowerCase().includes('signature')));
-    }
-
-    if (filterSpicy) {
-      filtered = filtered.filter(it => it.spice_level && it.spice_level !== 'NONE');
-    }
-
-    if (filterUnder150) {
-      filtered = filtered.filter(it => Number(it.base_price) <= 150);
+      filtered = filtered.filter(
+        (it) =>
+          it.tags &&
+          it.tags.some(
+            (t) =>
+              t.toLowerCase().includes('bestseller') ||
+              t.toLowerCase().includes('must try') ||
+              t.toLowerCase().includes('special') ||
+              t.toLowerCase().includes('signature')
+          )
+      );
     }
 
     // Map categories to items: Keep ALL categories in catMap so entire menu is always visible & scrollable
@@ -404,7 +394,14 @@ export default function MenuPage() {
     });
 
     return Array.from(catMap.values()).filter((group) => group.items.length > 0);
-  }, [categories, items, searchQuery, filterVegOnly, filterBestseller, filterSpicy, filterUnder150, filterSortPrice]);
+  }, [categories, items, searchQuery, dietFilter, filterBestseller, filterSortPrice]);
+
+  const totalFilteredCount = useMemo(() => {
+    return groupedItems.reduce((sum, g) => sum + g.items.length, 0);
+  }, [groupedItems]);
+
+  const hasActiveFilters =
+    dietFilter !== 'ALL' || filterBestseller || filterSortPrice !== 'NONE' || Boolean(searchQuery.trim());
 
   // Category Scrollspy to auto-highlight category pill on scroll
   useEffect(() => {
@@ -485,39 +482,88 @@ export default function MenuPage() {
 
   return (
     <div style={{ paddingBottom: 'var(--cw-space-20)', backgroundColor: '#FAF5EE', minHeight: '80vh' }}>
-      {/* Search & Sticky Category Selector */}
+      {/* Zomato / Littiwale-Style Compact 2-Row Sticky Search & Filter Bar */}
       <section
         style={{
           backgroundColor: '#FFFFFF',
           borderBottom: '1px solid var(--cw-color-border)',
-          padding: '16px 0 12px',
+          padding: '12px 0 12px',
           position: 'sticky',
-          top: 'var(--cw-header-height)',
+          top: '68px',
           zIndex: 900,
-          boxShadow: '0 2px 8px rgba(0,0,0,0.04)'
+          boxShadow: '0 2px 10px rgba(33,21,16,0.05)'
         }}
       >
         <div className="cw-container">
-          <div style={{ display: 'flex', gap: '16px', alignItems: 'center', marginBottom: '10px', flexWrap: 'wrap' }}>
-            <div style={{ flex: 1, minWidth: '240px' }}>
+          {/* Row 1: Centered Pill Search Bar + Compact Cart Trigger */}
+          <div style={{ display: 'flex', justifyContent: 'center', alignItems: 'center', gap: '12px', marginBottom: '10px', flexWrap: 'wrap' }}>
+            <div style={{ position: 'relative', flex: '1 1 300px', maxWidth: '580px' }}>
+              <span
+                aria-hidden="true"
+                style={{
+                  position: 'absolute',
+                  left: '16px',
+                  top: '50%',
+                  transform: 'translateY(-50%)',
+                  color: '#8C7769',
+                  display: 'inline-flex',
+                  pointerEvents: 'none'
+                }}
+              >
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+                  <circle cx="11" cy="11" r="8" />
+                  <path d="M21 21l-4.35-4.35" />
+                </svg>
+              </span>
               <input
                 type="text"
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
-                placeholder="🔍 Search for chai, samosa, momos, thali..."
+                placeholder="Search in Chaiwale (chai, samosa, momos, thali...)"
                 style={{
                   width: '100%',
-                  padding: '10px 16px',
-                  borderRadius: '12px',
-                  border: '1px solid #E5E7EB',
-                  backgroundColor: '#F9FAFB',
-                  fontSize: '14px',
+                  padding: '10px 38px 10px 42px',
+                  borderRadius: '999px',
+                  border: '1.5px solid #EAE0D2',
+                  backgroundColor: '#FAF5EE',
+                  color: '#211510',
+                  fontSize: '13.5px',
+                  fontWeight: 500,
                   outline: 'none'
                 }}
               />
+              {searchQuery && (
+                <button
+                  type="button"
+                  onClick={() => setSearchQuery('')}
+                  aria-label="Clear search"
+                  style={{
+                    position: 'absolute',
+                    right: '12px',
+                    top: '50%',
+                    transform: 'translateY(-50%)',
+                    width: '22px',
+                    height: '22px',
+                    borderRadius: '50%',
+                    border: 'none',
+                    backgroundColor: '#E5D7C9',
+                    color: '#4B3B35',
+                    fontSize: '11px',
+                    fontWeight: 800,
+                    cursor: 'pointer',
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    justifyContent: 'center'
+                  }}
+                >
+                  ✕
+                </button>
+              )}
             </div>
+
             {totalCartCount > 0 && (
               <button
+                type="button"
                 onClick={() => {
                   setModalStep('CART');
                   setIsCheckoutOpen(true);
@@ -525,16 +571,17 @@ export default function MenuPage() {
                 style={{
                   backgroundColor: '#16A34A',
                   color: '#FFFFFF',
-                  padding: '10px 18px',
-                  borderRadius: '12px',
+                  padding: '9px 16px',
+                  borderRadius: '999px',
                   fontWeight: 800,
                   fontSize: '13px',
                   border: 'none',
                   cursor: 'pointer',
-                  display: 'flex',
+                  display: 'inline-flex',
                   alignItems: 'center',
-                  gap: '8px',
-                  boxShadow: '0 2px 6px rgba(22, 163, 74, 0.25)'
+                  gap: '6px',
+                  boxShadow: '0 2px 8px rgba(22, 163, 74, 0.25)',
+                  whiteSpace: 'nowrap'
                 }}
               >
                 🛒 Cart ({totalCartCount}) • ₹{totalCartPrice}
@@ -542,43 +589,125 @@ export default function MenuPage() {
             )}
           </div>
 
-          {/* Zomato Sticky Quick-Filter Chips */}
+          {/* Row 2: Single Centered Compact Filter Bar (Categories ▾ | All | Veg | Non-Veg | Bestseller | Price ↕) */}
           <div
             style={{
               display: 'flex',
+              justifyContent: 'center',
+              alignItems: 'center',
               gap: '8px',
-              overflowX: 'auto',
-              paddingBottom: '8px',
-              marginBottom: '10px',
-              scrollbarWidth: 'none',
-              WebkitOverflowScrolling: 'touch'
+              flexWrap: 'wrap'
             }}
           >
-            {/* 🟢 Veg Only */}
+            {/* Categories Dropdown Trigger */}
             <button
               type="button"
-              onClick={() => setFilterVegOnly(!filterVegOnly)}
+              onClick={() => setIsCategorySheetOpen((prev) => !prev)}
+              aria-expanded={isCategorySheetOpen}
               style={{
                 display: 'inline-flex',
                 alignItems: 'center',
                 gap: '6px',
                 padding: '6px 14px',
-                borderRadius: '8px',
+                borderRadius: '10px',
                 fontSize: '12.5px',
                 fontWeight: 700,
-                border: filterVegOnly ? '1.5px solid #16A34A' : '1px solid #E5E7EB',
-                backgroundColor: filterVegOnly ? '#F0FDF4' : '#FFFFFF',
-                color: filterVegOnly ? '#166534' : '#374151',
+                border: isCategorySheetOpen || selectedCategory !== 'All' ? '1.5px solid #6F432A' : '1px solid #EAE0D2',
+                backgroundColor: isCategorySheetOpen || selectedCategory !== 'All' ? '#FAF5EE' : '#FFFFFF',
+                color: '#211510',
                 cursor: 'pointer',
                 whiteSpace: 'nowrap',
                 transition: 'all 0.15s ease'
               }}
             >
-              <span style={{ width: '8px', height: '8px', borderRadius: '50%', backgroundColor: '#16A34A' }} />
-              Veg Only
+              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="#6F432A" strokeWidth="2.3" strokeLinecap="round">
+                <line x1="4" y1="6" x2="20" y2="6" />
+                <line x1="4" y1="12" x2="16" y2="12" />
+                <line x1="4" y1="18" x2="12" y2="18" />
+              </svg>
+              <span>{selectedCategory !== 'All' ? selectedCategory : 'Categories'}</span>
+              <span style={{ fontSize: '10px', color: '#6F432A' }}>{isCategorySheetOpen ? '▲' : '▾'}</span>
             </button>
 
-            {/* ⭐ Bestsellers */}
+            {/* All Pill */}
+            <button
+              type="button"
+              onClick={() => {
+                setDietFilter('ALL');
+                setFilterBestseller(false);
+                setFilterSortPrice('NONE');
+              }}
+              style={{
+                display: 'inline-flex',
+                alignItems: 'center',
+                padding: '6px 15px',
+                borderRadius: '10px',
+                fontSize: '12.5px',
+                fontWeight: 800,
+                border: dietFilter === 'ALL' && !filterBestseller && filterSortPrice === 'NONE' ? '1.5px solid #6F432A' : '1px solid #EAE0D2',
+                backgroundColor: dietFilter === 'ALL' && !filterBestseller && filterSortPrice === 'NONE' ? '#6F432A' : '#FFFFFF',
+                color: dietFilter === 'ALL' && !filterBestseller && filterSortPrice === 'NONE' ? '#FFFFFF' : '#4B3B35',
+                cursor: 'pointer',
+                whiteSpace: 'nowrap',
+                transition: 'all 0.15s ease'
+              }}
+            >
+              All
+            </button>
+
+            {/* Veg Pill */}
+            <button
+              type="button"
+              onClick={() => setDietFilter(dietFilter === 'VEG' ? 'ALL' : 'VEG')}
+              style={{
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: '6px',
+                padding: '6px 13px',
+                borderRadius: '10px',
+                fontSize: '12.5px',
+                fontWeight: 700,
+                border: dietFilter === 'VEG' ? '1.5px solid #16A34A' : '1px solid #EAE0D2',
+                backgroundColor: dietFilter === 'VEG' ? '#F0FDF4' : '#FFFFFF',
+                color: dietFilter === 'VEG' ? '#166534' : '#374151',
+                cursor: 'pointer',
+                whiteSpace: 'nowrap',
+                transition: 'all 0.15s ease'
+              }}
+            >
+              <span style={{ display: 'inline-flex', alignItems: 'center', justifyContent: 'center', width: '13px', height: '13px', borderRadius: '3px', border: '1.5px solid #16A34A', backgroundColor: '#FFFFFF' }}>
+                <span style={{ width: '6px', height: '6px', borderRadius: '50%', backgroundColor: '#16A34A' }} />
+              </span>
+              Veg
+            </button>
+
+            {/* Non-Veg Pill */}
+            <button
+              type="button"
+              onClick={() => setDietFilter(dietFilter === 'NON_VEG' ? 'ALL' : 'NON_VEG')}
+              style={{
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: '6px',
+                padding: '6px 13px',
+                borderRadius: '10px',
+                fontSize: '12.5px',
+                fontWeight: 700,
+                border: dietFilter === 'NON_VEG' ? '1.5px solid #DC2626' : '1px solid #EAE0D2',
+                backgroundColor: dietFilter === 'NON_VEG' ? '#FEF2F2' : '#FFFFFF',
+                color: dietFilter === 'NON_VEG' ? '#991B1B' : '#374151',
+                cursor: 'pointer',
+                whiteSpace: 'nowrap',
+                transition: 'all 0.15s ease'
+              }}
+            >
+              <span style={{ display: 'inline-flex', alignItems: 'center', justifyContent: 'center', width: '13px', height: '13px', borderRadius: '3px', border: '1.5px solid #DC2626', backgroundColor: '#FFFFFF' }}>
+                <span style={{ width: '6px', height: '6px', borderRadius: '50%', backgroundColor: '#DC2626' }} />
+              </span>
+              Non-Veg
+            </button>
+
+            {/* Bestseller Pill */}
             <button
               type="button"
               onClick={() => setFilterBestseller(!filterBestseller)}
@@ -586,11 +715,11 @@ export default function MenuPage() {
                 display: 'inline-flex',
                 alignItems: 'center',
                 gap: '5px',
-                padding: '6px 14px',
-                borderRadius: '8px',
+                padding: '6px 12px',
+                borderRadius: '10px',
                 fontSize: '12.5px',
                 fontWeight: 700,
-                border: filterBestseller ? '1.5px solid #F59E0B' : '1px solid #E5E7EB',
+                border: filterBestseller ? '1.5px solid #D97706' : '1px solid #EAE0D2',
                 backgroundColor: filterBestseller ? '#FFFBEB' : '#FFFFFF',
                 color: filterBestseller ? '#B45309' : '#374151',
                 cursor: 'pointer',
@@ -598,56 +727,10 @@ export default function MenuPage() {
                 transition: 'all 0.15s ease'
               }}
             >
-              <span>★</span> Bestseller
+              <span style={{ color: '#D97706' }}>★</span> Bestseller
             </button>
 
-            {/* 💰 Under ₹150 */}
-            <button
-              type="button"
-              onClick={() => setFilterUnder150(!filterUnder150)}
-              style={{
-                display: 'inline-flex',
-                alignItems: 'center',
-                gap: '5px',
-                padding: '6px 14px',
-                borderRadius: '8px',
-                fontSize: '12.5px',
-                fontWeight: 700,
-                border: filterUnder150 ? '1.5px solid #6F432A' : '1px solid #E5E7EB',
-                backgroundColor: filterUnder150 ? '#FAF5EE' : '#FFFFFF',
-                color: filterUnder150 ? '#6F432A' : '#374151',
-                cursor: 'pointer',
-                whiteSpace: 'nowrap',
-                transition: 'all 0.15s ease'
-              }}
-            >
-              <span>⚡</span> Under ₹150
-            </button>
-
-            {/* 🌶️ Spicy */}
-            <button
-              type="button"
-              onClick={() => setFilterSpicy(!filterSpicy)}
-              style={{
-                display: 'inline-flex',
-                alignItems: 'center',
-                gap: '5px',
-                padding: '6px 14px',
-                borderRadius: '8px',
-                fontSize: '12.5px',
-                fontWeight: 700,
-                border: filterSpicy ? '1.5px solid #DC2626' : '1px solid #E5E7EB',
-                backgroundColor: filterSpicy ? '#FEF2F2' : '#FFFFFF',
-                color: filterSpicy ? '#991B1B' : '#374151',
-                cursor: 'pointer',
-                whiteSpace: 'nowrap',
-                transition: 'all 0.15s ease'
-              }}
-            >
-              <span>🌶️</span> Spicy
-            </button>
-
-            {/* ↕️ Price Sort */}
+            {/* Price Sort Pill */}
             <button
               type="button"
               onClick={() => {
@@ -658,302 +741,51 @@ export default function MenuPage() {
               style={{
                 display: 'inline-flex',
                 alignItems: 'center',
-                gap: '5px',
-                padding: '6px 14px',
-                borderRadius: '8px',
+                gap: '4px',
+                padding: '6px 12px',
+                borderRadius: '10px',
                 fontSize: '12.5px',
                 fontWeight: 700,
-                border: filterSortPrice !== 'NONE' ? '1.5px solid #2563EB' : '1px solid #E5E7EB',
-                backgroundColor: filterSortPrice !== 'NONE' ? '#EFF6FF' : '#FFFFFF',
-                color: filterSortPrice !== 'NONE' ? '#1D4ED8' : '#374151',
+                border: filterSortPrice !== 'NONE' ? '1.5px solid #6F432A' : '1px solid #EAE0D2',
+                backgroundColor: filterSortPrice !== 'NONE' ? '#FAF5EE' : '#FFFFFF',
+                color: filterSortPrice !== 'NONE' ? '#6F432A' : '#374151',
                 cursor: 'pointer',
                 whiteSpace: 'nowrap',
                 transition: 'all 0.15s ease'
               }}
             >
-              <span>↕</span> {filterSortPrice === 'ASC' ? 'Price: Low to High' : filterSortPrice === 'DESC' ? 'Price: High to Low' : 'Sort by Price'}
+              <span>↕</span>
+              <span>{filterSortPrice === 'ASC' ? 'Price: Low–High' : filterSortPrice === 'DESC' ? 'Price: High–Low' : 'Price'}</span>
             </button>
-          </div>
-
-          {/* Active Filters Tag Strip */}
-          {(filterVegOnly || filterBestseller || filterUnder150 || filterSpicy || filterSortPrice !== 'NONE' || Boolean(searchQuery.trim())) && (
-            <div
-              style={{
-                display: 'flex',
-                alignItems: 'center',
-                gap: '8px',
-                flexWrap: 'wrap',
-                padding: '8px 12px',
-                backgroundColor: '#F8FAFC',
-                borderRadius: '8px',
-                border: '1px dashed #CBD5E1',
-                marginBottom: '10px',
-                fontSize: '12px'
-              }}
-            >
-              <span style={{ fontWeight: 700, color: '#475569' }}>Applied Filters:</span>
-              {filterVegOnly && (
-                <span
-                  onClick={() => setFilterVegOnly(false)}
-                  style={{
-                    display: 'inline-flex',
-                    alignItems: 'center',
-                    gap: '4px',
-                    padding: '2px 8px',
-                    borderRadius: '12px',
-                    backgroundColor: '#DCFCE7',
-                    color: '#15803D',
-                    fontWeight: 700,
-                    cursor: 'pointer'
-                  }}
-                  title="Remove Veg Only filter"
-                >
-                  Veg Only ✕
-                </span>
-              )}
-              {filterBestseller && (
-                <span
-                  onClick={() => setFilterBestseller(false)}
-                  style={{
-                    display: 'inline-flex',
-                    alignItems: 'center',
-                    gap: '4px',
-                    padding: '2px 8px',
-                    borderRadius: '12px',
-                    backgroundColor: '#FEF3C7',
-                    color: '#B45309',
-                    fontWeight: 700,
-                    cursor: 'pointer'
-                  }}
-                  title="Remove Bestseller filter"
-                >
-                  ★ Bestseller ✕
-                </span>
-              )}
-              {filterUnder150 && (
-                <span
-                  onClick={() => setFilterUnder150(false)}
-                  style={{
-                    display: 'inline-flex',
-                    alignItems: 'center',
-                    gap: '4px',
-                    padding: '2px 8px',
-                    borderRadius: '12px',
-                    backgroundColor: '#FAF5EE',
-                    color: '#6F432A',
-                    fontWeight: 700,
-                    cursor: 'pointer'
-                  }}
-                  title="Remove Under ₹150 filter"
-                >
-                  Under ₹150 ✕
-                </span>
-              )}
-              {filterSpicy && (
-                <span
-                  onClick={() => setFilterSpicy(false)}
-                  style={{
-                    display: 'inline-flex',
-                    alignItems: 'center',
-                    gap: '4px',
-                    padding: '2px 8px',
-                    borderRadius: '12px',
-                    backgroundColor: '#FEE2E2',
-                    color: '#B91C1C',
-                    fontWeight: 700,
-                    cursor: 'pointer'
-                  }}
-                  title="Remove Spicy filter"
-                >
-                  🌶️ Spicy ✕
-                </span>
-              )}
-              {filterSortPrice !== 'NONE' && (
-                <span
-                  onClick={() => setFilterSortPrice('NONE')}
-                  style={{
-                    display: 'inline-flex',
-                    alignItems: 'center',
-                    gap: '4px',
-                    padding: '2px 8px',
-                    borderRadius: '12px',
-                    backgroundColor: '#EFF6FF',
-                    color: '#1D4ED8',
-                    fontWeight: 700,
-                    cursor: 'pointer'
-                  }}
-                  title="Remove Price sorting"
-                >
-                  {filterSortPrice === 'ASC' ? 'Price: Low to High' : 'Price: High to Low'} ✕
-                </span>
-              )}
-              {searchQuery.trim() && (
-                <span
-                  onClick={() => setSearchQuery('')}
-                  style={{
-                    display: 'inline-flex',
-                    alignItems: 'center',
-                    gap: '4px',
-                    padding: '2px 8px',
-                    borderRadius: '12px',
-                    backgroundColor: '#E2E8F0',
-                    color: '#334155',
-                    fontWeight: 700,
-                    cursor: 'pointer'
-                  }}
-                  title="Clear search"
-                >
-                  Search: "{searchQuery.trim()}" ✕
-                </span>
-              )}
-              <button
-                type="button"
-                onClick={() => {
-                  setFilterVegOnly(false);
-                  setFilterBestseller(false);
-                  setFilterUnder150(false);
-                  setFilterSpicy(false);
-                  setFilterSortPrice('NONE');
-                  setSearchQuery('');
-                }}
-                style={{
-                  marginLeft: 'auto',
-                  border: 'none',
-                  background: 'none',
-                  color: '#DC2626',
-                  fontWeight: 700,
-                  cursor: 'pointer',
-                  fontSize: '12px',
-                  textDecoration: 'underline'
-                }}
-              >
-                Clear All
-              </button>
-            </div>
-          )}
-
-          {/* Enhanced Category Bar with Left/Right Scroll Arrows */}
-          <div style={{ position: 'relative', display: 'flex', alignItems: 'center' }}>
-            {canScrollLeft && (
-              <button
-                type="button"
-                onClick={() => scrollCategories('left')}
-                aria-label="Scroll categories left"
-                style={{
-                  position: 'absolute',
-                  left: -8,
-                  zIndex: 10,
-                  width: '32px',
-                  height: '32px',
-                  borderRadius: '50%',
-                  backgroundColor: '#FFFFFF',
-                  border: '1px solid var(--cw-color-border)',
-                  boxShadow: '0 2px 8px rgba(0,0,0,0.15)',
-                  cursor: 'pointer',
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                  fontSize: '18px',
-                  color: 'var(--cw-color-primary)',
-                  fontWeight: 800,
-                  lineHeight: 1
-                }}
-              >
-                ‹
-              </button>
-            )}
-
-            <div
-              ref={categoryScrollRef}
-              onScroll={checkCategoryScroll}
-              style={{
-                display: 'flex',
-                gap: '8px',
-                overflowX: 'auto',
-                padding: '4px 6px',
-                scrollbarWidth: 'none',
-                WebkitOverflowScrolling: 'touch',
-                scrollBehavior: 'smooth',
-                width: '100%'
-              }}
-            >
-              <button
-                onClick={(e) => handleSelectCategory('All', e)}
-                style={{
-                  whiteSpace: 'nowrap',
-                  padding: '8px 18px',
-                  borderRadius: 'var(--cw-radius-pill)',
-                  border: '1px solid',
-                  borderColor: selectedCategory === 'All' ? 'var(--cw-color-primary)' : 'var(--cw-color-border)',
-                  backgroundColor: selectedCategory === 'All' ? 'var(--cw-color-primary)' : '#FFFFFF',
-                  color: selectedCategory === 'All' ? '#FFFFFF' : 'var(--cw-color-text-main)',
-                  fontWeight: 700,
-                  fontSize: '13px',
-                  cursor: 'pointer',
-                  transition: 'all 0.18s ease',
-                  flexShrink: 0
-                }}
-              >
-                All
-              </button>
-              {categories.map((cat) => (
-                <button
-                  key={cat.id}
-                  onClick={(e) => handleSelectCategory(cat.name, e)}
-                  style={{
-                    whiteSpace: 'nowrap',
-                    padding: '8px 18px',
-                    borderRadius: 'var(--cw-radius-pill)',
-                    border: '1px solid',
-                    borderColor: selectedCategory === cat.name ? 'var(--cw-color-primary)' : 'var(--cw-color-border)',
-                    backgroundColor: selectedCategory === cat.name ? 'var(--cw-color-primary)' : '#FFFFFF',
-                    color: selectedCategory === cat.name ? '#FFFFFF' : 'var(--cw-color-text-main)',
-                    fontWeight: 700,
-                    fontSize: '13px',
-                    cursor: 'pointer',
-                    transition: 'all 0.18s ease',
-                    flexShrink: 0
-                  }}
-                >
-                  {cat.name}
-                </button>
-              ))}
-            </div>
-
-            {canScrollRight && (
-              <button
-                type="button"
-                onClick={() => scrollCategories('right')}
-                aria-label="Scroll categories right"
-                style={{
-                  position: 'absolute',
-                  right: -8,
-                  zIndex: 10,
-                  width: '32px',
-                  height: '32px',
-                  borderRadius: '50%',
-                  backgroundColor: '#FFFFFF',
-                  border: '1px solid var(--cw-color-border)',
-                  boxShadow: '0 2px 8px rgba(0,0,0,0.15)',
-                  cursor: 'pointer',
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                  fontSize: '18px',
-                  color: 'var(--cw-color-primary)',
-                  fontWeight: 800,
-                  lineHeight: 1
-                }}
-              >
-                ›
-              </button>
-            )}
           </div>
         </div>
       </section>
 
       {/* Main Content Area */}
-      <div className="cw-container" style={{ marginTop: 'var(--cw-space-8)' }}>
+      <div className="cw-container" style={{ marginTop: 'var(--cw-space-6)' }}>
+        {/* Minimal single-line active filter summary only when filtered */}
+        {!loading && !error && hasActiveFilters && (
+          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '16px', padding: '8px 14px', backgroundColor: '#FFFFFF', borderRadius: '10px', border: '1px solid #EAE0D2', fontSize: '12.5px' }}>
+            <span style={{ color: '#4B3B35', fontWeight: 600 }}>
+              Showing <strong>{totalFilteredCount}</strong> matching {totalFilteredCount === 1 ? 'dish' : 'dishes'}
+            </span>
+            <button
+              type="button"
+              onClick={resetAllFilters}
+              style={{
+                border: 'none',
+                background: 'none',
+                color: '#D96B27',
+                fontWeight: 800,
+                cursor: 'pointer',
+                fontSize: '12.5px',
+                textDecoration: 'underline'
+              }}
+            >
+              Reset Filters ✕
+            </button>
+          </div>
+        )}
         {/* Loading State */}
         {loading && (
           <div style={{ padding: '60px 20px', display: 'flex', justifyContent: 'center' }}>
@@ -1009,9 +841,27 @@ export default function MenuPage() {
             <p style={{ fontSize: '18px', fontWeight: 700, marginTop: '8px', color: 'var(--cw-color-dark)' }}>
               No matching items found
             </p>
-            <p style={{ fontSize: '14px', marginTop: '4px' }}>
-              Try searching with a different term or select another category.
+            <p style={{ fontSize: '14px', marginTop: '4px', marginBottom: '16px' }}>
+              Try searching with a different term or reset your active filters.
             </p>
+            {hasActiveFilters && (
+              <button
+                type="button"
+                onClick={resetAllFilters}
+                style={{
+                  backgroundColor: '#6F432A',
+                  color: '#FFFFFF',
+                  padding: '9px 20px',
+                  borderRadius: '999px',
+                  fontSize: '13px',
+                  fontWeight: 700,
+                  border: 'none',
+                  cursor: 'pointer'
+                }}
+              >
+                Show All Dishes
+              </button>
+            )}
           </div>
         )}
 
@@ -1022,7 +872,7 @@ export default function MenuPage() {
             <section
               key={category}
               id={'cat-sec-' + (category.toLowerCase().replace(/[^a-z0-9]/g, '-'))}
-              style={{ marginBottom: '32px', scrollMarginTop: '160px' }}
+              style={{ marginBottom: '32px', scrollMarginTop: '132px' }}
             >
               <div
                 style={{
@@ -1088,9 +938,9 @@ export default function MenuPage() {
             bottom: totalCartCount > 0 ? '84px' : '24px',
             left: '18px',
             zIndex: 998,
-            backgroundColor: '#0F172A',
+            backgroundColor: '#211510',
             color: '#FFFFFF',
-            border: 'none',
+            border: '1.5px solid #6F432A',
             borderRadius: '24px',
             padding: '10px 18px',
             fontSize: '13px',
@@ -1108,99 +958,145 @@ export default function MenuPage() {
         </button>
       )}
 
-      {/* Category Bottom Sheet Modal */}
+      {/* Unified Zomato / Littiwale-Style Browse Menu Popover */}
       {isCategorySheetOpen && (
         <div
           onClick={() => setIsCategorySheetOpen(false)}
           style={{
             position: 'fixed',
             inset: 0,
-            backgroundColor: 'rgba(0,0,0,0.5)',
-            backdropFilter: 'blur(3px)',
+            backgroundColor: 'rgba(18, 9, 5, 0.45)',
+            backdropFilter: 'blur(2px)',
             zIndex: 1050,
             display: 'flex',
             alignItems: 'flex-end',
-            justifyContent: 'center'
+            justifyContent: 'center',
+            padding: '16px'
           }}
         >
           <div
+            role="dialog"
+            aria-label="Browse Menu Categories"
             onClick={(e) => e.stopPropagation()}
             style={{
               backgroundColor: '#FFFFFF',
-              borderTopLeftRadius: '24px',
-              borderTopRightRadius: '24px',
+              borderRadius: '18px',
+              border: '1.5px solid #EAE0D2',
               width: '100%',
-              maxWidth: '460px',
-              maxHeight: '75vh',
-              overflowY: 'auto',
-              padding: '20px 20px 32px 20px',
-              boxShadow: '0 -8px 30px rgba(0,0,0,0.2)',
-              position: 'relative'
+              maxWidth: '340px',
+              overflow: 'hidden',
+              boxShadow: '0 18px 44px rgba(33, 21, 16, 0.28)',
+              marginBottom: totalCartCount > 0 ? '72px' : '12px'
             }}
           >
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '16px' }}>
-              <div style={{ fontSize: '17px', fontWeight: 800, color: '#1E2328' }}>
-                📖 Menu Categories
-              </div>
-              <button
-                type="button"
-                onClick={() => setIsCategorySheetOpen(false)}
-                style={{
-                  background: '#F1F5F9',
-                  border: 'none',
-                  borderRadius: '50%',
-                  width: '32px',
-                  height: '32px',
-                  cursor: 'pointer',
-                  fontSize: '15px',
-                  color: '#64748B'
-                }}
-              >
-                ✕
-              </button>
+            {/* Header */}
+            <div
+              style={{
+                display: 'flex',
+                justifyContent: 'space-between',
+                alignItems: 'center',
+                padding: '14px 18px',
+                borderBottom: '1px solid #F0E6D8',
+                backgroundColor: '#FAF5EE'
+              }}
+            >
+              <span style={{ fontSize: '14.5px', fontWeight: 800, color: '#211510' }}>
+                Browse Menu
+              </span>
+              <span style={{ fontSize: '12px', fontWeight: 700, color: '#6F432A' }}>
+                {hasActiveFilters ? `${totalFilteredCount} dishes` : `${items.length} dishes`}
+              </span>
             </div>
 
-            <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
+            {/* Category Rows */}
+            <div style={{ maxHeight: '52vh', overflowY: 'auto', padding: '6px 0' }}>
+              <button
+                type="button"
+                onClick={() => handleSelectCategory('All')}
+                style={{
+                  width: '100%',
+                  display: 'flex',
+                  justifyContent: 'space-between',
+                  alignItems: 'center',
+                  padding: '10px 18px',
+                  border: 'none',
+                  backgroundColor: selectedCategory === 'All' ? '#FAF5EE' : 'transparent',
+                  color: selectedCategory === 'All' ? '#6F432A' : '#211510',
+                  fontSize: '13.5px',
+                  fontWeight: selectedCategory === 'All' ? 800 : 600,
+                  cursor: 'pointer',
+                  textAlign: 'left'
+                }}
+              >
+                <span>All Categories</span>
+                <span style={{ fontSize: '12.5px', fontWeight: 700, color: selectedCategory === 'All' ? '#6F432A' : '#8C7769' }}>
+                  {hasActiveFilters ? totalFilteredCount : items.length}
+                </span>
+              </button>
+
               {categories.map((cat) => {
-                const count = items.filter(i => i.category_id === cat.id).length;
+                const count =
+                  groupedItems.find((g) => g.category === cat.name)?.items.length ??
+                  (hasActiveFilters ? 0 : items.filter((i) => i.category_id === cat.id).length);
+                if (count === 0) return null;
+                const isActive = selectedCategory === cat.name;
+
                 return (
                   <button
                     key={cat.id}
                     type="button"
-                    onClick={() => {
-                      setSelectedCategory('All');
-                      setIsCategorySheetOpen(false);
-                      setTimeout(() => {
-                        const secId = 'cat-sec-' + (cat.name.toLowerCase().replace(/[^a-z0-9]/g, '-'));
-                        const el = document.getElementById(secId);
-                        if (el) {
-                          el.scrollIntoView({ behavior: 'smooth', block: 'start' });
-                        }
-                      }, 100);
-                    }}
+                    onClick={() => handleSelectCategory(cat.name)}
                     style={{
+                      width: '100%',
                       display: 'flex',
                       justifyContent: 'space-between',
                       alignItems: 'center',
-                      padding: '12px 16px',
-                      borderRadius: '12px',
-                      border: '1px solid #E5E7EB',
-                      backgroundColor: '#FFFFFF',
-                      fontSize: '14px',
-                      fontWeight: 700,
-                      color: '#1F2937',
+                      gap: '12px',
+                      padding: '10px 18px',
+                      border: 'none',
+                      borderLeft: isActive ? '3px solid #6F432A' : '3px solid transparent',
+                      backgroundColor: isActive ? '#FAF5EE' : 'transparent',
+                      color: isActive ? '#6F432A' : '#2D221D',
+                      fontSize: '13.5px',
+                      fontWeight: isActive ? 800 : 600,
                       cursor: 'pointer',
-                      textAlign: 'left'
+                      textAlign: 'left',
+                      transition: 'background 0.12s ease'
                     }}
                   >
-                    <span>{cat.name}</span>
-                    <span style={{ fontSize: '12px', color: '#6B7280', backgroundColor: '#F3F4F6', padding: '2px 8px', borderRadius: '12px' }}>
+                    <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                      {cat.name}
+                    </span>
+                    <span style={{ fontSize: '12.5px', fontWeight: 700, color: isActive ? '#6F432A' : '#8C7769', flexShrink: 0 }}>
                       {count}
                     </span>
                   </button>
                 );
               })}
             </div>
+
+            {/* Footer Close Button */}
+            <button
+              type="button"
+              onClick={() => setIsCategorySheetOpen(false)}
+              style={{
+                width: '100%',
+                padding: '12px 16px',
+                border: 'none',
+                borderTop: '1px solid #F0E6D8',
+                backgroundColor: '#FFFFFF',
+                color: '#211510',
+                fontSize: '13.5px',
+                fontWeight: 800,
+                cursor: 'pointer',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                gap: '6px'
+              }}
+            >
+              ✕ Close
+            </button>
           </div>
         </div>
       )}
